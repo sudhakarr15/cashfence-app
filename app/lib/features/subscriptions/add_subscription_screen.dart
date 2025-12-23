@@ -1,23 +1,44 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+
 import 'subscription_model.dart';
 import 'subscription_store.dart';
 
 class AddSubscriptionScreen extends StatefulWidget {
-  const AddSubscriptionScreen({super.key});
+  final Subscription? subscription; // null = add, non-null = edit
+
+  const AddSubscriptionScreen({super.key, this.subscription});
 
   @override
-  State<AddSubscriptionScreen> createState() =>
-      _AddSubscriptionScreenState();
+  State<AddSubscriptionScreen> createState() => _AddSubscriptionScreenState();
 }
 
 class _AddSubscriptionScreenState extends State<AddSubscriptionScreen> {
   final _formKey = GlobalKey<FormState>();
 
-  final _nameController = TextEditingController();
-  final _amountController = TextEditingController();
+  late TextEditingController _nameController;
+  late TextEditingController _amountController;
 
-  String _cycle = 'Monthly';
+  BillingCycle _selectedCycle = BillingCycle.monthly;
   DateTime _startDate = DateTime.now();
+
+  bool get isEditMode => widget.subscription != null;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _nameController =
+        TextEditingController(text: widget.subscription?.name ?? '');
+    _amountController = TextEditingController(
+      text: widget.subscription?.amount.toString() ?? '',
+    );
+
+    if (isEditMode) {
+      _selectedCycle = widget.subscription!.cycle;
+      _startDate = widget.subscription!.startDate;
+    }
+  }
 
   @override
   void dispose() {
@@ -26,11 +47,11 @@ class _AddSubscriptionScreenState extends State<AddSubscriptionScreen> {
     super.dispose();
   }
 
-  Future<void> _pickStartDate() async {
+  Future<void> _pickDate() async {
     final picked = await showDatePicker(
       context: context,
       initialDate: _startDate,
-      firstDate: DateTime(2010),
+      firstDate: DateTime(2000),
       lastDate: DateTime(2100),
     );
 
@@ -39,27 +60,39 @@ class _AddSubscriptionScreenState extends State<AddSubscriptionScreen> {
     }
   }
 
-  void _saveSubscription() {
-    if (_formKey.currentState!.validate()) {
-      final subscription = Subscription(
+  void _saveSubscription() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    final store = SubscriptionStore();
+
+    if (isEditMode) {
+      final sub = widget.subscription!;
+      sub.name = _nameController.text.trim();
+      sub.amount = double.parse(_amountController.text.trim());
+      sub.cycle = _selectedCycle;
+      sub.startDate = _startDate;
+      sub.markUpdated();
+
+      await store.updateSubscription(sub);
+    } else {
+      final newSub = Subscription(
         name: _nameController.text.trim(),
-        amount: double.parse(_amountController.text),
-        cycle: _cycle,
+        amount: double.parse(_amountController.text.trim()),
+        cycle: _selectedCycle,
         startDate: _startDate,
       );
 
-      // Save using Hive-backed store
-      SubscriptionStore.add(subscription);
-
-      Navigator.pop(context, true);
+      await store.addSubscription(newSub);
     }
+
+    if (mounted) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Add Subscription'),
+        title: Text(isEditMode ? 'Edit Subscription' : 'Add Subscription'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16),
@@ -67,79 +100,78 @@ class _AddSubscriptionScreenState extends State<AddSubscriptionScreen> {
           key: _formKey,
           child: ListView(
             children: [
-              /// Service Name
+              /// NAME
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(
-                  labelText: 'Service Name',
+                  labelText: 'Subscription Name',
                 ),
                 validator: (value) =>
-                    value == null || value.trim().isEmpty
-                        ? 'Enter service name'
-                        : null,
+                    value == null || value.isEmpty ? 'Enter name' : null,
               ),
 
               const SizedBox(height: 16),
 
-              /// Amount
+              /// AMOUNT
               TextFormField(
                 controller: _amountController,
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
                 decoration: const InputDecoration(
-                  labelText: 'Amount (₹)',
+                  labelText: 'Amount',
                 ),
-                keyboardType: TextInputType.number,
-                validator: (value) =>
-                    value == null || value.isEmpty
-                        ? 'Enter amount'
-                        : null,
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Enter amount';
+                  }
+                  if (double.tryParse(value) == null) {
+                    return 'Enter valid number';
+                  }
+                  return null;
+                },
               ),
 
               const SizedBox(height: 16),
 
-              /// Billing Cycle
-              DropdownButtonFormField<String>(
-                initialValue: _cycle,
+              /// BILLING CYCLE
+              DropdownButtonFormField<BillingCycle>(
+                initialValue: _selectedCycle,
                 decoration: const InputDecoration(
                   labelText: 'Billing Cycle',
                 ),
-                items: const [
-                  DropdownMenuItem(
-                    value: 'Monthly',
-                    child: Text('Monthly'),
-                  ),
-                  DropdownMenuItem(
-                    value: 'Yearly',
-                    child: Text('Yearly'),
-                  ),
-                ],
+                items: BillingCycle.values.map((cycle) {
+                  return DropdownMenuItem(
+                    value: cycle,
+                    child: Text(
+                      cycle == BillingCycle.monthly ? 'Monthly' : 'Yearly',
+                    ),
+                  );
+                }).toList(),
                 onChanged: (value) {
                   if (value != null) {
-                    setState(() => _cycle = value);
+                    setState(() => _selectedCycle = value);
                   }
                 },
               ),
 
               const SizedBox(height: 16),
 
-              /// Start Date Picker
-              InkWell(
-                onTap: _pickStartDate,
-                child: InputDecorator(
-                  decoration: const InputDecoration(
-                    labelText: 'Start Date',
-                  ),
-                  child: Text(
-                    '${_startDate.day}/${_startDate.month}/${_startDate.year}',
-                  ),
-                ),
+              /// START DATE
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Start Date'),
+                subtitle:
+                    Text(DateFormat.yMMMd().format(_startDate)),
+                trailing: const Icon(Icons.calendar_today),
+                onTap: _pickDate,
               ),
 
-              const SizedBox(height: 24),
+              const SizedBox(height: 32),
 
-              /// Save Button
+              /// SAVE BUTTON
               ElevatedButton(
                 onPressed: _saveSubscription,
-                child: const Text('Save Subscription'),
+                child: Text(isEditMode ? 'Update Subscription' : 'Add Subscription'),
               ),
             ],
           ),

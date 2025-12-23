@@ -1,37 +1,57 @@
 import 'package:hive/hive.dart';
+
 import 'subscription_model.dart';
 
 class SubscriptionStore {
-  static final Box<Subscription> _box =
-      Hive.box<Subscription>('subscriptions');
+  static const String _boxName = 'subscriptions';
 
-  static List<Subscription> get subscriptions =>
-      _box.values.toList();
-
-  static void add(Subscription sub) {
-    _box.add(sub);
-  }
-
-  static double getMonthlyTotal() {
-    double total = 0;
-
-    for (final sub in subscriptions) {
-      if (sub.cycle == 'Monthly') {
-        total += sub.amount;
-      } else {
-        total += sub.amount / 12;
-      }
+  /// Open box (safe to call multiple times)
+  Future<Box<Subscription>> _openBox() async {
+    if (!Hive.isBoxOpen(_boxName)) {
+      return await Hive.openBox<Subscription>(_boxName);
     }
-    return total;
+    return Hive.box<Subscription>(_boxName);
   }
 
-  static List<Map<String, dynamic>> getUpcomingAlerts() {
-    return subscriptions
-        .where((s) => s.daysLeft <= 7)
-        .map((s) => {
-              'name': s.name,
-              'daysLeft': s.daysLeft,
-            })
-        .toList();
+  /// Get all subscriptions
+  Future<List<Subscription>> getAllSubscriptions() async {
+    final box = await _openBox();
+    return box.values.toList();
+  }
+
+  /// Add new subscription
+  Future<void> addSubscription(Subscription subscription) async {
+    final box = await _openBox();
+    await box.put(subscription.id, subscription);
+  }
+
+  /// Update existing subscription
+  Future<void> updateSubscription(Subscription subscription) async {
+    final box = await _openBox();
+
+    if (!box.containsKey(subscription.id)) {
+      throw Exception('Subscription not found');
+    }
+
+    subscription.markUpdated();
+    await box.put(subscription.id, subscription);
+  }
+
+  /// Delete subscription by id
+  Future<void> deleteSubscription(String subscriptionId) async {
+    final box = await _openBox();
+    await box.delete(subscriptionId);
+  }
+
+  /// Get single subscription (optional utility)
+  Future<Subscription?> getById(String id) async {
+    final box = await _openBox();
+    return box.get(id);
+  }
+
+  /// Clear all (for debugging / future reset)
+  Future<void> clearAll() async {
+    final box = await _openBox();
+    await box.clear();
   }
 }

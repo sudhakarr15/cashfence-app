@@ -8,7 +8,7 @@ part of 'subscription_model.dart';
 
 class SubscriptionAdapter extends TypeAdapter<Subscription> {
   @override
-  final int typeId = 0;
+  final int typeId = 1;
 
   @override
   Subscription read(BinaryReader reader) {
@@ -17,25 +17,34 @@ class SubscriptionAdapter extends TypeAdapter<Subscription> {
       for (int i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
     return Subscription(
-      name: fields[0] as String,
-      amount: fields[1] as double,
-      cycle: fields[2] as String,
-      startDate: fields[3] as DateTime,
+      id: fields[0] as String?,
+      name: fields[1] as String,
+      amount: fields[2] as double,
+      cycle: fields[3] as BillingCycle,
+      startDate: fields[4] as DateTime,
+      createdAt: fields[5] as DateTime?,
+      updatedAt: fields[6] as DateTime?,
     );
   }
 
   @override
   void write(BinaryWriter writer, Subscription obj) {
     writer
-      ..writeByte(4)
+      ..writeByte(7)
       ..writeByte(0)
-      ..write(obj.name)
+      ..write(obj.id)
       ..writeByte(1)
-      ..write(obj.amount)
+      ..write(obj.name)
       ..writeByte(2)
-      ..write(obj.cycle)
+      ..write(obj.amount)
       ..writeByte(3)
-      ..write(obj.startDate);
+      ..write(obj.cycle)
+      ..writeByte(4)
+      ..write(obj.startDate)
+      ..writeByte(5)
+      ..write(obj.createdAt)
+      ..writeByte(6)
+      ..write(obj.updatedAt);
   }
 
   @override
@@ -45,6 +54,45 @@ class SubscriptionAdapter extends TypeAdapter<Subscription> {
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is SubscriptionAdapter &&
+          runtimeType == other.runtimeType &&
+          typeId == other.typeId;
+}
+
+class BillingCycleAdapter extends TypeAdapter<BillingCycle> {
+  @override
+  final int typeId = 0;
+
+  @override
+  BillingCycle read(BinaryReader reader) {
+    switch (reader.readByte()) {
+      case 0:
+        return BillingCycle.monthly;
+      case 1:
+        return BillingCycle.yearly;
+      default:
+        return BillingCycle.monthly;
+    }
+  }
+
+  @override
+  void write(BinaryWriter writer, BillingCycle obj) {
+    switch (obj) {
+      case BillingCycle.monthly:
+        writer.writeByte(0);
+        break;
+      case BillingCycle.yearly:
+        writer.writeByte(1);
+        break;
+    }
+  }
+
+  @override
+  int get hashCode => typeId.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BillingCycleAdapter &&
           runtimeType == other.runtimeType &&
           typeId == other.typeId;
 }

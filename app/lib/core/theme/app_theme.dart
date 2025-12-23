@@ -20,17 +20,26 @@ class AppTheme {
       centerTitle: true,
     ),
 
-    // ✅ FIXED: CardThemeData (NOT CardTheme)
+    // ✅ CORRECT for latest Flutter (Material 3)
     cardTheme: CardThemeData(
-      elevation: 1,
+      color: Colors.white,
+      elevation: 3,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(16),
       ),
     ),
 
+    floatingActionButtonTheme: const FloatingActionButtonThemeData(
+      backgroundColor: Color(0xFF1E88E5),
+      foregroundColor: Colors.white,
+    ),
+
     inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: Colors.white,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide.none,
       ),
     ),
 

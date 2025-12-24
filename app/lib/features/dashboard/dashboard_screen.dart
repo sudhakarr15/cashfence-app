@@ -2,6 +2,21 @@ import 'package:flutter/material.dart';
 
 import '../subscriptions/subscription_model.dart';
 import '../subscriptions/subscription_store.dart';
+
+import '../transactions/mock_transactions.dart';
+import '../transactions/transaction_processor.dart';
+
+import '../detection/recurring_detector.dart';
+import '../detection/billing_cycle_classifier.dart';
+import '../detection/ghost_detector.dart';
+import '../detection/price_change_detector.dart';
+
+import '../recurring_ui/recurring_item_mapper.dart';
+import '../recurring_ui/recurring_item_view_model.dart';
+import '../recurring_ui/recurring_item_type.dart';
+
+import '../insights/insights_engine.dart';
+import '../insights/insights_text_engine.dart';
 import 'dashboard_engine.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -28,17 +43,64 @@ class DashboardScreen extends StatelessWidget {
 
           final subs = snapshot.data ?? [];
 
-          if (subs.isEmpty) {
+          // 🔹 Phase 5: detected recurring items (mock → real later)
+          final recurringItems = _loadRecurringItems();
+
+          final subscriptions = recurringItems
+              .where((e) => e.type == RecurringItemType.subscription)
+              .toList();
+
+          final recharges = recurringItems
+              .where((e) => e.type == RecurringItemType.mobileRecharge)
+              .toList();
+
+          final ghosts =
+              recurringItems.where((e) => e.isGhost).toList();
+
+          if (subs.isEmpty && recurringItems.isEmpty) {
             return const _EmptyDashboard();
           }
 
-          final summary = DashboardEngine.generateSummary(subs);
+          final dashboardSummary =
+              DashboardEngine.generateSummary(subs);
+          final insightsSummary =
+              InsightsEngine.generateInsights(subs);
+          final textInsights =
+              InsightsTextEngine.generateTextInsights(insightsSummary);
+
+          final monthlyImpact =
+              _calculateMonthlyImpact(subs, recharges);
 
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                /// 🔹 SMART INSIGHT PREVIEW
+                if (textInsights.isNotEmpty)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 16),
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFEFF3FF),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.lightbulb_outline),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            textInsights.first,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
                 const Text(
                   'Overview',
                   style: TextStyle(
@@ -46,20 +108,22 @@ class DashboardScreen extends StatelessWidget {
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+
                 const SizedBox(height: 16),
 
                 Row(
                   children: [
                     _SummaryCard(
-                      title: 'Monthly Spend',
+                      title: 'Monthly Impact',
                       value:
-                          '₹${summary.monthlySpend.toStringAsFixed(0)}',
+                          '₹${monthlyImpact.toStringAsFixed(0)}',
                       icon: Icons.currency_rupee,
                     ),
                     const SizedBox(width: 12),
                     _SummaryCard(
                       title: 'Active Subs',
-                      value: summary.activeCount.toString(),
+                      value:
+                          dashboardSummary.activeCount.toString(),
                       icon: Icons.list_alt,
                     ),
                   ],
@@ -70,19 +134,15 @@ class DashboardScreen extends StatelessWidget {
                 Row(
                   children: [
                     _SummaryCard(
-                      title: 'Next Renewal',
-                      value: summary.nextRenewal != null
-                          ? summary.nextRenewal!.name
-                          : '—',
-                      icon: Icons.calendar_today,
+                      title: 'Recharges',
+                      value: recharges.length.toString(),
+                      icon: Icons.phone_android,
                     ),
                     const SizedBox(width: 12),
                     _SummaryCard(
-                      title: 'Biggest Sub',
-                      value: summary.biggestSubscription != null
-                          ? summary.biggestSubscription!.name
-                          : '—',
-                      icon: Icons.trending_up,
+                      title: 'Ghosts',
+                      value: ghosts.length.toString(),
+                      icon: Icons.warning_amber_rounded,
                     ),
                   ],
                 ),
@@ -92,7 +152,8 @@ class DashboardScreen extends StatelessWidget {
                 _InfoTile(
                   icon: Icons.notifications,
                   title: 'Alerts',
-                  value: '${summary.alertCount}',
+                  value:
+                      dashboardSummary.alertCount.toString(),
                 ),
               ],
             ),
@@ -100,6 +161,60 @@ class DashboardScreen extends StatelessWidget {
         },
       ),
     );
+  }
+
+  // 🔹 Load detected intelligence
+  List<RecurringItemViewModel> _loadRecurringItems() {
+    final processed =
+        TransactionProcessor.process(mockTransactions);
+
+    final detected =
+        RecurringDetector.detect(processed);
+
+    return detected.map((expense) {
+      final classified =
+          BillingCycleClassifier.classify(expense);
+
+      final ghost =
+          GhostDetector.detect(classified);
+
+      final priceChange =
+          PriceChangeDetector.detect(expense);
+
+      return RecurringItemMapper.map(
+        expense: classified,
+        ghost: ghost,
+        priceChange: priceChange,
+      );
+    }).toList();
+  }
+
+  // 🔹 Honest monthly normalization
+  double _calculateMonthlyImpact(
+    List<Subscription> subs,
+    List<RecurringItemViewModel> recharges,
+  ) {
+    double total = 0;
+
+    // Manual subscriptions
+    for (final s in subs) {
+      total += s.amount;
+    }
+
+    // Recharges → normalized to 30 days
+    for (final r in recharges) {
+      final days = _extractDays(r.cycleLabel);
+      if (days > 0) {
+        total += (r.amount / days) * 30;
+      }
+    }
+
+    return total;
+  }
+
+  int _extractDays(String label) {
+    final match = RegExp(r'(\\d+)').firstMatch(label);
+    return match != null ? int.parse(match.group(1)!) : 0;
   }
 }
 
@@ -109,34 +224,8 @@ class _EmptyDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(
-              Icons.insights_outlined,
-              size: 64,
-              color: Colors.grey,
-            ),
-            SizedBox(height: 16),
-            Text(
-              'No data yet',
-              style: TextStyle(
-                fontSize: 18,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            SizedBox(height: 8),
-            Text(
-              'Add subscriptions to see insights here.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.grey),
-            ),
-          ],
-        ),
-      ),
+    return const Center(
+      child: Text('Add subscriptions to see insights'),
     );
   }
 }
@@ -161,13 +250,6 @@ class _SummaryCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: Theme.of(context).cardTheme.color,
           borderRadius: BorderRadius.circular(16),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.05),
-              blurRadius: 8,
-              offset: const Offset(0, 4),
-            ),
-          ],
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -176,15 +258,11 @@ class _SummaryCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               title,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Colors.grey,
-              ),
+              style: const TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 4),
             Text(
               value,
-              maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 18,
@@ -225,7 +303,6 @@ class _InfoTile extends StatelessWidget {
           Text(
             title,
             style: const TextStyle(
-              fontSize: 16,
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -233,7 +310,6 @@ class _InfoTile extends StatelessWidget {
           Text(
             value,
             style: const TextStyle(
-              fontSize: 18,
               fontWeight: FontWeight.bold,
             ),
           ),

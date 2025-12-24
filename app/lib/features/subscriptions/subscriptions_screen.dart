@@ -4,6 +4,18 @@ import 'add_subscription_screen.dart';
 import 'subscription_model.dart';
 import 'subscription_store.dart';
 
+import '../transactions/mock_transactions.dart';
+import '../transactions/transaction_processor.dart';
+
+import '../detection/recurring_detector.dart';
+import '../detection/billing_cycle_classifier.dart';
+import '../detection/ghost_detector.dart';
+import '../detection/price_change_detector.dart';
+
+import '../recurring_ui/recurring_item_mapper.dart';
+import '../recurring_ui/recurring_item_type.dart';
+import '../recurring_ui/recurring_item_view_model.dart';
+
 class SubscriptionsScreen extends StatefulWidget {
   const SubscriptionsScreen({super.key});
 
@@ -52,8 +64,41 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return Colors.green;
   }
 
+  // 🔹 PHASE 5: Load detected recharges (mock → real later)
+  List<RecurringItemViewModel> _loadDetectedRecharges() {
+    final processed =
+        TransactionProcessor.process(mockTransactions);
+
+    final detected =
+        RecurringDetector.detect(processed);
+
+    return detected
+        .map((expense) {
+          final classified =
+              BillingCycleClassifier.classify(expense);
+
+          final ghost =
+              GhostDetector.detect(classified);
+
+          final priceChange =
+              PriceChangeDetector.detect(expense);
+
+          return RecurringItemMapper.map(
+            expense: classified,
+            ghost: ghost,
+            priceChange: priceChange,
+          );
+        })
+        .where(
+          (item) => item.type == RecurringItemType.mobileRecharge,
+        )
+        .toList();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final detectedRecharges = _loadDetectedRecharges();
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Subscriptions'),
@@ -83,36 +128,52 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
           final subs = snapshot.data ?? [];
 
-          if (subs.isEmpty) {
-            return const Center(
-              child: Text(
-                'No subscriptions yet.\nTap + to add one.',
-                textAlign: TextAlign.center,
-              ),
-            );
-          }
-
-          return ListView.builder(
+          return ListView(
             padding: const EdgeInsets.only(bottom: 96),
-            itemCount: subs.length,
-            itemBuilder: (context, index) {
-              final sub = subs[index];
-              return _SubscriptionCard(
-                subscription: sub,
-                indicatorColor: _indicatorColor(sub.daysLeft),
-                onTap: () async {
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          AddSubscriptionScreen(subscription: sub),
+            children: [
+              /// 🔹 MANUAL SUBSCRIPTIONS
+              if (subs.isNotEmpty) ...[
+                const _SectionHeader('Your Subscriptions'),
+                ...subs.map(
+                  (sub) => _SubscriptionCard(
+                    subscription: sub,
+                    indicatorColor: _indicatorColor(sub.daysLeft),
+                    onTap: () async {
+                      await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) =>
+                              AddSubscriptionScreen(subscription: sub),
+                        ),
+                      );
+                      _refresh();
+                    },
+                    onLongPress: () => _confirmDelete(sub),
+                  ),
+                ),
+              ],
+
+              /// 🔹 DETECTED RECHARGES
+              if (detectedRecharges.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                const _SectionHeader('Detected Mobile Recharges'),
+                ...detectedRecharges.map(
+                  (item) => _DetectedRechargeCard(item),
+                ),
+              ],
+
+              if (subs.isEmpty && detectedRecharges.isEmpty)
+                const Center(
+                  child: Padding(
+                    padding: EdgeInsets.only(top: 80),
+                    child: Text(
+                      'No recurring expenses yet.\nTap + to add one.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.grey),
                     ),
-                  );
-                  _refresh();
-                },
-                onLongPress: () => _confirmDelete(sub),
-              );
-            },
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -120,7 +181,28 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 }
 
-/// 🔹 PREMIUM SUBSCRIPTION CARD (RESTORED UI)
+/// 🔹 SECTION HEADER
+class _SectionHeader extends StatelessWidget {
+  final String title;
+
+  const _SectionHeader(this.title);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      child: Text(
+        title,
+        style: const TextStyle(
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+}
+
+/// 🔹 EXISTING PREMIUM CARD (UNCHANGED)
 class _SubscriptionCard extends StatelessWidget {
   final Subscription subscription;
   final VoidCallback onTap;
@@ -155,7 +237,6 @@ class _SubscriptionCard extends StatelessWidget {
         ),
         child: Row(
           children: [
-            /// LEFT STATUS BAR
             Container(
               width: 6,
               height: 60,
@@ -164,10 +245,7 @@ class _SubscriptionCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(8),
               ),
             ),
-
             const SizedBox(width: 16),
-
-            /// CONTENT
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -195,6 +273,43 @@ class _SubscriptionCard extends StatelessWidget {
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 🔹 DETECTED RECHARGE CARD
+class _DetectedRechargeCard extends StatelessWidget {
+  final RecurringItemViewModel item;
+
+  const _DetectedRechargeCard(this.item);
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: ListTile(
+        leading: const Icon(Icons.phone_android),
+        title: Text(item.title),
+        subtitle: Text(item.cycleLabel),
+        trailing: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Text(
+              '₹${item.amount.toStringAsFixed(0)}',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            if (item.isGhost)
+              const Text(
+                'Possibly unused',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.red,
+                ),
+              ),
           ],
         ),
       ),

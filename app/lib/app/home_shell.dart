@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+
 import '../features/dashboard/dashboard_screen.dart';
 import '../features/subscriptions/subscriptions_screen.dart';
 import '../features/alerts/alerts_screen.dart';
 import '../features/settings/settings_screen.dart';
+import '../features/insights/insights_screen.dart'; // 👈 ADD
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -17,6 +19,7 @@ class _HomeShellState extends State<HomeShell> {
   final _screens = const [
     DashboardScreen(),
     SubscriptionsScreen(),
+    InsightsScreen(), // 👈 ADD
     AlertsScreen(),
     SettingsScreen(),
   ];
@@ -40,6 +43,11 @@ class _HomeShellState extends State<HomeShell> {
             icon: Icon(Icons.subscriptions_outlined),
             selectedIcon: Icon(Icons.subscriptions),
             label: 'Subscriptions',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.insights_outlined), // 👈 ADD
+            selectedIcon: Icon(Icons.insights),
+            label: 'Insights',
           ),
           NavigationDestination(
             icon: Icon(Icons.notifications_outlined),

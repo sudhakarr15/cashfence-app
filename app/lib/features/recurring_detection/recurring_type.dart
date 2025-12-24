@@ -1,0 +1,4 @@
+enum RecurringType {
+  subscription,
+  recharge,
+}

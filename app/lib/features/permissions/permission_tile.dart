@@ -5,6 +5,7 @@ class PermissionTile extends StatelessWidget {
   final String title;
   final String description;
   final VoidCallback onTap;
+  final Widget? trailing;
 
   const PermissionTile({
     super.key,
@@ -12,6 +13,7 @@ class PermissionTile extends StatelessWidget {
     required this.title,
     required this.description,
     required this.onTap,
+    this.trailing,
   });
 
   @override
@@ -23,7 +25,7 @@ class PermissionTile extends StatelessWidget {
         style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       subtitle: Text(description),
-      trailing: const Icon(Icons.chevron_right),
+      trailing: trailing ?? const Icon(Icons.chevron_right),
       onTap: onTap,
     );
   }

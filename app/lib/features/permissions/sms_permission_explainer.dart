@@ -53,17 +53,17 @@ class SmsPermissionExplainerScreen extends StatelessWidget {
               const SizedBox(height: 24),
 
               /// 🔹 WHAT USER GETS
-              _BenefitRow(
+              const _BenefitRow(
                 icon: Icons.subscriptions_outlined,
                 text: 'Auto-detect subscriptions',
               ),
               const SizedBox(height: 12),
-              _BenefitRow(
+              const _BenefitRow(
                 icon: Icons.phone_android,
                 text: 'Track mobile recharges',
               ),
               const SizedBox(height: 12),
-              _BenefitRow(
+              const _BenefitRow(
                 icon: Icons.notifications_active_outlined,
                 text: 'Get renewal alerts automatically',
               ),

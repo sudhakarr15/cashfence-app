@@ -4,7 +4,10 @@ import '../features/dashboard/dashboard_screen.dart';
 import '../features/subscriptions/subscriptions_screen.dart';
 import '../features/alerts/alerts_screen.dart';
 import '../features/settings/settings_screen.dart';
-import '../features/insights/insights_screen.dart'; // 👈 ADD
+import '../features/insights/insights_screen.dart';
+
+import '../features/permissions/permission_store.dart';
+import '../features/notifications/notification_permission_helper.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -19,10 +22,25 @@ class _HomeShellState extends State<HomeShell> {
   final _screens = const [
     DashboardScreen(),
     SubscriptionsScreen(),
-    InsightsScreen(), // 👈 ADD
+    InsightsScreen(),
     AlertsScreen(),
     SettingsScreen(),
   ];
+
+  @override
+  void initState() {
+    super.initState();
+
+    /// 🔔 Ask notification permission safely on first app open
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final permission = PermissionStore.getState();
+
+      // Ask only once (Android 13+)
+      if (!permission.notificationPermissionGranted) {
+        await NotificationPermissionHelper.ensurePermission();
+      }
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -45,7 +63,7 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Subscriptions',
           ),
           NavigationDestination(
-            icon: Icon(Icons.insights_outlined), // 👈 ADD
+            icon: Icon(Icons.insights_outlined),
             selectedIcon: Icon(Icons.insights),
             label: 'Insights',
           ),

@@ -15,6 +15,7 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _smsDetectionEnabled = false;
   bool _smsPermissionGranted = false;
+  bool _notificationPermissionGranted = false;
   bool _loading = true;
 
   @override
@@ -29,6 +30,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _smsDetectionEnabled = state.smsDetectionEnabled;
       _smsPermissionGranted = state.smsPermissionGranted;
+      _notificationPermissionGranted =
+          state.notificationPermissionGranted;
       _loading = false;
     });
   }
@@ -47,7 +50,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadPermissionState();
   }
 
-  String get _statusText {
+  String get _smsStatusText {
     if (!_smsDetectionEnabled) {
       return 'Disabled — add subscriptions manually';
     }
@@ -57,7 +60,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return 'Enabled — automatic detection active';
   }
 
-  bool get _isEnabled =>
+  String get _notificationStatusText {
+    return _notificationPermissionGranted
+        ? 'Enabled — alerts will be shown'
+        : 'Disabled — notifications blocked';
+  }
+
+  bool get _isSmsEnabled =>
       _smsDetectionEnabled && _smsPermissionGranted;
 
   @override
@@ -78,7 +87,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           /// 🔹 PERMISSIONS SECTION
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding:
+                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'Permissions',
               style: TextStyle(
@@ -92,10 +102,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           PermissionTile(
             icon: Icons.sms_outlined,
             title: 'Automatic detection',
-            description: _statusText,
+            description: _smsStatusText,
             trailing: Switch(
-              value: _isEnabled,
-              onChanged: _isEnabled
+              value: _isSmsEnabled,
+              onChanged: _isSmsEnabled
                   ? null
                   : (_) => _enableSmsDetection(),
             ),
@@ -122,8 +132,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           PermissionTile(
             icon: Icons.notifications_outlined,
             title: 'Renewal reminders',
-            description:
-                'Get notified before subscriptions renew.',
+            description: _notificationStatusText,
             onTap: () {
               Navigator.push(
                 context,
@@ -133,8 +142,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.notifications_outlined,
                     points: [
                       'Get reminders before renewal dates',
-                      'Never miss an important payment',
-                      'Notifications are optional',
+                      'Ghost subscription alerts',
+                      'No spam, fully controllable',
                     ],
                   ),
                 ),
@@ -146,7 +155,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           /// 🔹 ABOUT SECTION
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding:
+                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'About',
               style: TextStyle(

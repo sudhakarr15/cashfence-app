@@ -19,17 +19,20 @@ class PermissionStateAdapter extends TypeAdapter<PermissionState> {
     return PermissionState(
       smsDetectionEnabled: fields[0] as bool,
       smsPermissionGranted: fields[1] as bool,
+      notificationPermissionGranted: fields[2] as bool,
     );
   }
 
   @override
   void write(BinaryWriter writer, PermissionState obj) {
     writer
-      ..writeByte(2)
+      ..writeByte(3)
       ..writeByte(0)
       ..write(obj.smsDetectionEnabled)
       ..writeByte(1)
-      ..write(obj.smsPermissionGranted);
+      ..write(obj.smsPermissionGranted)
+      ..writeByte(2)
+      ..write(obj.notificationPermissionGranted);
   }
 
   @override

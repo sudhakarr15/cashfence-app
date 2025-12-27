@@ -7,13 +7,13 @@ class SmsPermissionExplainerScreen extends StatelessWidget {
   const SmsPermissionExplainerScreen({super.key});
 
   Future<void> _enableSmsDetection(BuildContext context) async {
-    // 1️⃣ Ask Android for permission
+    // 1️⃣ Ask Android for SMS permission
     final status = await Permission.sms.request();
 
-    // 2️⃣ Save result in PermissionStore
-    await PermissionStore.update(
-      smsDetectionEnabled: true,
-      smsPermissionGranted: status.isGranted,
+    // 2️⃣ Persist user intent + system result
+    await PermissionStore.setSmsDetectionEnabled(true);
+    await PermissionStore.setSmsPermissionGranted(
+      status.isGranted,
     );
 
     if (context.mounted) {
@@ -22,10 +22,9 @@ class SmsPermissionExplainerScreen extends StatelessWidget {
   }
 
   Future<void> _skipForNow(BuildContext context) async {
-    await PermissionStore.update(
-      smsDetectionEnabled: false,
-      smsPermissionGranted: false,
-    );
+    // User explicitly declined auto detection
+    await PermissionStore.setSmsDetectionEnabled(false);
+    await PermissionStore.setSmsPermissionGranted(false);
 
     if (context.mounted) {
       Navigator.pop(context, false);
@@ -55,7 +54,10 @@ class SmsPermissionExplainerScreen extends StatelessWidget {
 
               const Text(
                 'Let CashFence work for you',
-                style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
 
               const SizedBox(height: 12),
@@ -67,7 +69,10 @@ class SmsPermissionExplainerScreen extends StatelessWidget {
                 '• We DO NOT read OTPs\n'
                 '• We NEVER upload SMS to any server\n\n'
                 'Everything is processed securely on your phone.',
-                style: TextStyle(fontSize: 15, height: 1.5),
+                style: TextStyle(
+                  fontSize: 15,
+                  height: 1.5,
+                ),
               ),
 
               const Spacer(),

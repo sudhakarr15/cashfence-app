@@ -8,9 +8,10 @@ class PermissionStore {
   /// 🔹 Read current permission state
   static PermissionState getState() {
     if (!Hive.isBoxOpen(_boxName)) {
-      return PermissionState(
+      return const PermissionState(
         smsDetectionEnabled: false,
         smsPermissionGranted: false,
+        notificationPermissionGranted: false,
       );
     }
 
@@ -18,9 +19,10 @@ class PermissionStore {
 
     return box.get(
       _key,
-      defaultValue: PermissionState(
+      defaultValue: const PermissionState(
         smsDetectionEnabled: false,
         smsPermissionGranted: false,
+        notificationPermissionGranted: false,
       ),
     )!;
   }
@@ -45,7 +47,7 @@ class PermissionStore {
     );
   }
 
-  /// 🔹 Called ONLY after Android permission result
+  /// 🔹 Called ONLY after Android SMS permission result
   static Future<void> setSmsPermissionGranted(
     bool granted,
   ) async {
@@ -57,15 +59,30 @@ class PermissionStore {
     );
   }
 
-  /// ✅ NEW: Unified update (used by permission explainer)
+  /// 🔹 Called after Android notification permission result
+  static Future<void> setNotificationPermissionGranted(
+    bool granted,
+  ) async {
+    final current = getState();
+    await saveState(
+      current.copyWith(
+        notificationPermissionGranted: granted,
+      ),
+    );
+  }
+
+  /// ✅ Unified update (used by permission explainer flows)
   static Future<void> update({
     required bool smsDetectionEnabled,
     required bool smsPermissionGranted,
+    required bool notificationPermissionGranted,
   }) async {
     await saveState(
       PermissionState(
         smsDetectionEnabled: smsDetectionEnabled,
         smsPermissionGranted: smsPermissionGranted,
+        notificationPermissionGranted:
+            notificationPermissionGranted,
       ),
     );
   }

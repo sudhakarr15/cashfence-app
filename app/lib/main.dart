@@ -5,6 +5,7 @@ import 'app/app.dart';
 import 'features/onboarding/onboarding_screen.dart';
 import 'features/subscriptions/subscription_model.dart';
 import 'features/permissions/permission_state.dart';
+import 'features/recurring_detection/recurring_item.dart';
 
 /// 🔹 Simple app state model (Hive-based)
 @HiveType(typeId: 30)
@@ -43,9 +44,11 @@ Future<void> main() async {
   Hive.registerAdapter(SubscriptionAdapter());
   Hive.registerAdapter(PermissionStateAdapter());
   Hive.registerAdapter(AppStateAdapter());
+  Hive.registerAdapter(RecurringItemAdapter()); // ✅ NEW (5.1.4)
 
   // 🔹 OPEN BOXES
   await Hive.openBox<Subscription>('subscriptions');
+  await Hive.openBox<RecurringItem>('detected_recurring'); // ✅ NEW (5.1.4)
   final appStateBox = await Hive.openBox<AppState>('app_state');
 
   // 🔹 CHECK ONBOARDING STATUS

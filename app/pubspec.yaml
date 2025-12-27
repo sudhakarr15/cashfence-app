@@ -14,7 +14,8 @@ dependencies:
   uuid: ^4.4.0
   intl: ^0.19.0
   fl_chart: ^0.66.0
-  shared_preferences: ^2.2.2   # ✅ ADDED FOR PHASE 2 ONBOARDING
+  shared_preferences: ^2.2.2
+  permission_handler: ^11.3.0 
 
 dev_dependencies:
   flutter_test:

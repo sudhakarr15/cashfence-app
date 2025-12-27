@@ -1,68 +1,72 @@
-import 'package:flutter/services.dart';
-import 'package:hive/hive.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'permission_state.dart';
 
 class PermissionStore {
-  static const _boxName = 'permissions';
-  static const _key = 'sms_permission';
+  static const String _boxName = 'permission_state';
+  static const String _key = 'state';
 
-  static const MethodChannel _channel =
-      MethodChannel('cashfence/permissions');
-
-  // ─────────────────────────────────────────
-  // HIVE (User Intent)
-  // ─────────────────────────────────────────
-
-  Future<Box<PermissionState>> _openBox() async {
+  /// 🔹 Read current permission state
+  static PermissionState getState() {
     if (!Hive.isBoxOpen(_boxName)) {
-      return await Hive.openBox<PermissionState>(_boxName);
+      return PermissionState(
+        smsDetectionEnabled: false,
+        smsPermissionGranted: false,
+      );
     }
-    return Hive.box<PermissionState>(_boxName);
-  }
 
-  /// Has user agreed in UI?
-  Future<bool> isUserConsentGiven() async {
-    final box = await _openBox();
-    final state = box.get(_key);
-    return state?.smsDetectionEnabled ?? false;
-  }
+    final box = Hive.box<PermissionState>(_boxName);
 
-  /// Save user choice
-  Future<void> setUserConsent(bool enabled) async {
-    final box = await _openBox();
-    await box.put(
+    return box.get(
       _key,
-      PermissionState(smsDetectionEnabled: enabled),
+      defaultValue: PermissionState(
+        smsDetectionEnabled: false,
+        smsPermissionGranted: false,
+      ),
+    )!;
+  }
+
+  /// 🔹 Save full state (internal use)
+  static Future<void> saveState(
+    PermissionState state,
+  ) async {
+    final box = await Hive.openBox<PermissionState>(_boxName);
+    await box.put(_key, state);
+  }
+
+  /// 🔹 User toggled "Enable auto detection"
+  static Future<void> setSmsDetectionEnabled(
+    bool enabled,
+  ) async {
+    final current = getState();
+    await saveState(
+      current.copyWith(
+        smsDetectionEnabled: enabled,
+      ),
     );
   }
 
-  // ─────────────────────────────────────────
-  // ANDROID (System Permission)
-  // ─────────────────────────────────────────
-
-  /// granted / denied / never_asked / unknown
-  Future<String> getSystemPermissionStatus() async {
-    try {
-      final status = await _channel
-          .invokeMethod<String>('checkSmsPermission');
-      return status ?? 'unknown';
-    } catch (_) {
-      return 'unknown';
-    }
+  /// 🔹 Called ONLY after Android permission result
+  static Future<void> setSmsPermissionGranted(
+    bool granted,
+  ) async {
+    final current = getState();
+    await saveState(
+      current.copyWith(
+        smsPermissionGranted: granted,
+      ),
+    );
   }
 
-  // ─────────────────────────────────────────
-  // FINAL DECISION
-  // ─────────────────────────────────────────
-
-  /// SMS detection can run ONLY if:
-  /// 1️⃣ User consent is given
-  /// 2️⃣ System permission is granted
-  Future<bool> canReadSms() async {
-    final consent = await isUserConsentGiven();
-    if (!consent) return false;
-
-    final systemStatus = await getSystemPermissionStatus();
-    return systemStatus == 'granted';
+  /// ✅ NEW: Unified update (used by permission explainer)
+  static Future<void> update({
+    required bool smsDetectionEnabled,
+    required bool smsPermissionGranted,
+  }) async {
+    await saveState(
+      PermissionState(
+        smsDetectionEnabled: smsDetectionEnabled,
+        smsPermissionGranted: smsPermissionGranted,
+      ),
+    );
   }
 }

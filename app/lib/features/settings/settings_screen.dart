@@ -4,7 +4,6 @@ import '../permissions/permission_info_screen.dart';
 import '../permissions/permission_tile.dart';
 import '../permissions/permission_store.dart';
 import '../permissions/sms_permission_explainer.dart';
-import '../../core/platform/sms_permission_channel.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -14,10 +13,8 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final PermissionStore _permissionStore = PermissionStore();
-
-  bool _userConsent = false;
-  bool _systemPermissionGranted = false;
+  bool _smsDetectionEnabled = false;
+  bool _smsPermissionGranted = false;
   bool _loading = true;
 
   @override
@@ -26,20 +23,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     _loadPermissionState();
   }
 
-  Future<void> _loadPermissionState() async {
-    final consent = await _permissionStore.isUserConsentGiven();
-    final systemGranted =
-        await SmsPermissionChannel.isPermissionGranted();
+  void _loadPermissionState() {
+    final state = PermissionStore.getState();
 
     setState(() {
-      _userConsent = consent;
-      _systemPermissionGranted = systemGranted;
+      _smsDetectionEnabled = state.smsDetectionEnabled;
+      _smsPermissionGranted = state.smsPermissionGranted;
       _loading = false;
     });
   }
 
   Future<void> _enableSmsDetection() async {
-    /// STEP 1: Show explainer → get user consent
     final accepted = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
@@ -49,41 +43,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (accepted != true) return;
 
-    /// STEP 2: Ask Android for permission
-    final granted =
-        await SmsPermissionChannel.requestPermission();
-
-    if (!granted) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('SMS permission not granted'),
-        ),
-      );
-      return;
-    }
-
-    /// STEP 3: Persist consent
-    await _permissionStore.setUserConsent(true);
-
-    setState(() {
-      _userConsent = true;
-      _systemPermissionGranted = true;
-    });
+    // Reload stored permission state after explainer
+    _loadPermissionState();
   }
 
   String get _statusText {
-    if (!_userConsent) {
+    if (!_smsDetectionEnabled) {
       return 'Disabled — add subscriptions manually';
     }
-    if (!_systemPermissionGranted) {
+    if (!_smsPermissionGranted) {
       return 'Permission required — tap to allow';
     }
     return 'Enabled — automatic detection active';
   }
 
   bool get _isEnabled =>
-      _userConsent && _systemPermissionGranted;
+      _smsDetectionEnabled && _smsPermissionGranted;
 
   @override
   Widget build(BuildContext context) {
@@ -143,7 +118,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
 
-          /// 🔹 NOTIFICATIONS (PHASE 5)
+          /// 🔹 NOTIFICATIONS (PHASE 7)
           PermissionTile(
             icon: Icons.notifications_outlined,
             title: 'Renewal reminders',

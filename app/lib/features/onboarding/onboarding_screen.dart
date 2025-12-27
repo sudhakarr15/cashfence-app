@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import '../../app/home_shell.dart';
+import '../../main.dart'; // AppState
 import 'onboarding_page.dart';
 
 class OnboardingScreen extends StatefulWidget {
@@ -36,15 +37,26 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ),
   ];
 
+  /// ✅ Mark onboarding as completed (Hive-based)
   Future<void> _finishOnboarding() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('hasCompletedOnboarding', true);
+    final box = Hive.box<AppState>('app_state');
+
+    await box.put(
+      'state',
+      AppState(hasCompletedOnboarding: true),
+    );
 
     if (!mounted) return;
 
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const HomeShell()),
     );
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -68,7 +80,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: List.generate(
                 pages.length,
-                (index) => Container(
+                (index) => AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
                   margin: const EdgeInsets.symmetric(horizontal: 4),
                   width: _currentPage == index ? 12 : 8,
                   height: 8,

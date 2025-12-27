@@ -4,6 +4,7 @@ import '../permissions/permission_info_screen.dart';
 import '../permissions/permission_tile.dart';
 import '../permissions/permission_store.dart';
 import '../permissions/sms_permission_explainer.dart';
+import '../notifications/notification_service.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -15,7 +16,6 @@ class SettingsScreen extends StatefulWidget {
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _smsDetectionEnabled = false;
   bool _smsPermissionGranted = false;
-  bool _notificationPermissionGranted = false;
   bool _loading = true;
 
   @override
@@ -30,8 +30,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _smsDetectionEnabled = state.smsDetectionEnabled;
       _smsPermissionGranted = state.smsPermissionGranted;
-      _notificationPermissionGranted =
-          state.notificationPermissionGranted;
       _loading = false;
     });
   }
@@ -46,11 +44,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     if (accepted != true) return;
 
-    // Reload stored permission state after explainer
     _loadPermissionState();
   }
 
-  String get _smsStatusText {
+  String get _statusText {
     if (!_smsDetectionEnabled) {
       return 'Disabled — add subscriptions manually';
     }
@@ -60,13 +57,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return 'Enabled — automatic detection active';
   }
 
-  String get _notificationStatusText {
-    return _notificationPermissionGranted
-        ? 'Enabled — alerts will be shown'
-        : 'Disabled — notifications blocked';
-  }
-
-  bool get _isSmsEnabled =>
+  bool get _isEnabled =>
       _smsDetectionEnabled && _smsPermissionGranted;
 
   @override
@@ -87,8 +78,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
           /// 🔹 PERMISSIONS SECTION
           const Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'Permissions',
               style: TextStyle(
@@ -102,10 +92,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           PermissionTile(
             icon: Icons.sms_outlined,
             title: 'Automatic detection',
-            description: _smsStatusText,
+            description: _statusText,
             trailing: Switch(
-              value: _isSmsEnabled,
-              onChanged: _isSmsEnabled
+              value: _isEnabled,
+              onChanged: _isEnabled
                   ? null
                   : (_) => _enableSmsDetection(),
             ),
@@ -128,11 +118,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
 
-          /// 🔹 NOTIFICATIONS (PHASE 7)
+          /// 🔹 NOTIFICATIONS INFO
           PermissionTile(
             icon: Icons.notifications_outlined,
             title: 'Renewal reminders',
-            description: _notificationStatusText,
+            description:
+                'Get notified before subscriptions renew.',
             onTap: () {
               Navigator.push(
                 context,
@@ -142,8 +133,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     icon: Icons.notifications_outlined,
                     points: [
                       'Get reminders before renewal dates',
-                      'Ghost subscription alerts',
-                      'No spam, fully controllable',
+                      'Never miss an important payment',
+                      'Notifications are optional',
                     ],
                   ),
                 ),
@@ -151,12 +142,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
             },
           ),
 
+          /// 🧪 TEMPORARY TEST BUTTON (PHASE 7)
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: ElevatedButton.icon(
+              icon: const Icon(Icons.notifications_active),
+              label: const Text('Test notification'),
+              onPressed: () async {
+                await NotificationService.showTestNotification();
+              },
+            ),
+          ),
+
           const Divider(height: 32),
 
           /// 🔹 ABOUT SECTION
           const Padding(
-            padding:
-                EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: Text(
               'About',
               style: TextStyle(

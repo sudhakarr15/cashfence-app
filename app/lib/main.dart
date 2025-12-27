@@ -7,7 +7,6 @@ import 'features/subscriptions/subscription_model.dart';
 import 'features/permissions/permission_state.dart';
 import 'features/recurring_detection/recurring_item.dart';
 import 'features/notifications/notification_service.dart';
-import 'features/notifications/notification_permission_helper.dart';
 
 /// 🔹 Simple app state model (Hive-based)
 @HiveType(typeId: 30)
@@ -54,10 +53,8 @@ Future<void> main() async {
   await Hive.openBox<PermissionState>('permission_state');
   final appStateBox = await Hive.openBox<AppState>('app_state');
 
-  // 🔹 INIT NOTIFICATIONS (PHASE 7.0.2)
+  // 🔹 INIT NOTIFICATION INFRA ONLY (NO PERMISSIONS HERE)
   await NotificationService.init();
-  await NotificationPermissionHelper.ensurePermission();
-  await NotificationService.showDelayedTestNotification(); // TEMP
 
   // 🔹 CHECK ONBOARDING STATUS
   final appState = appStateBox.get(

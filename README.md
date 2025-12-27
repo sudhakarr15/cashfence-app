@@ -1,6 +1,8 @@
 # cashfence-app
-Senior Developer - Sudhakar Nath Chowdhury
+Developer - Sudhakar Nath Chowdhury
 <br>
-Junior Developer - Ayushmaan Deb
+Programmer - Ayushmaan Deb
 <br>
-Manager - Ayush Ghosh
+Designer - Ayush Ghosh
+<br>
+AI Ethicist - Pratyush

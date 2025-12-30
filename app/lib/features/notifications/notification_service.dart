@@ -14,7 +14,6 @@ class NotificationService {
   static Future<void> init() async {
     if (_initialized) return;
 
-    // Initialize timezone database
     tz.initializeTimeZones();
 
     const androidSettings =
@@ -25,13 +24,12 @@ class NotificationService {
     );
 
     await _notifications.initialize(initSettings);
-
     await _createChannels();
 
     _initialized = true;
   }
 
-  /// Android notification channels (MANDATORY)
+  /// Android notification channels
   static Future<void> _createChannels() async {
     const renewalChannel = AndroidNotificationChannel(
       'renewals',
@@ -62,7 +60,41 @@ class NotificationService {
     );
   }
 
-  /// 🔔 Simple immediate test notification
+  /// Generic scheduler
+  static Future<void> schedule({
+    required int id,
+    required String title,
+    required String body,
+    required DateTime scheduledDate,
+    required NotificationDetails details,
+  }) async {
+    await _notifications.zonedSchedule(
+      id,
+      title,
+      body,
+      tz.TZDateTime.from(
+        scheduledDate,
+        tz.local,
+      ),
+      details,
+      androidScheduleMode:
+          AndroidScheduleMode.exactAllowWhileIdle,
+      uiLocalNotificationDateInterpretation:
+          UILocalNotificationDateInterpretation.absoluteTime,
+    );
+  }
+
+  /// ❌ Cancel a single notification
+  static Future<void> cancel(int id) async {
+    await _notifications.cancel(id);
+  }
+
+  /// ❌ Cancel ALL scheduled notifications
+  static Future<void> cancelAll() async {
+    await _notifications.cancelAll();
+  }
+
+  /// Test notification
   static Future<void> showTestNotification() async {
     const details = NotificationDetails(
       android: AndroidNotificationDetails(
@@ -78,32 +110,6 @@ class NotificationService {
       'CashFence',
       'Notifications are working 🎉',
       details,
-    );
-  }
-
-  /// 🔔 Test notification after 5 seconds (Phase 7.0.2.4)
-  static Future<void> showDelayedTestNotification() async {
-    const details = NotificationDetails(
-      android: AndroidNotificationDetails(
-        'renewals',
-        'Renewal reminders',
-        importance: Importance.high,
-        priority: Priority.high,
-      ),
-    );
-
-    await _notifications.zonedSchedule(
-      9999,
-      'CashFence Test',
-      'Notification system is working ✅',
-      tz.TZDateTime.now(tz.local).add(
-        const Duration(seconds: 5),
-      ),
-      details,
-      androidScheduleMode:
-          AndroidScheduleMode.exactAllowWhileIdle,
-      uiLocalNotificationDateInterpretation:
-          UILocalNotificationDateInterpretation.absoluteTime,
     );
   }
 }

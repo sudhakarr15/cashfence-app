@@ -7,6 +7,8 @@ import 'features/subscriptions/subscription_model.dart';
 import 'features/permissions/permission_state.dart';
 import 'features/recurring_detection/recurring_item.dart';
 import 'features/notifications/notification_service.dart';
+import 'features/notifications/reminder_sync_state.dart';
+import 'features/notifications/reminder_trigger.dart';
 
 /// 🔹 Simple app state model (Hive-based)
 @HiveType(typeId: 30)
@@ -46,15 +48,20 @@ Future<void> main() async {
   Hive.registerAdapter(PermissionStateAdapter());
   Hive.registerAdapter(AppStateAdapter());
   Hive.registerAdapter(RecurringItemAdapter());
+  Hive.registerAdapter(ReminderSyncStateAdapter());
 
   // 🔹 OPEN BOXES
   await Hive.openBox<Subscription>('subscriptions');
   await Hive.openBox<RecurringItem>('detected_recurring');
   await Hive.openBox<PermissionState>('permission_state');
+  await Hive.openBox<ReminderSyncState>('reminder_sync');
   final appStateBox = await Hive.openBox<AppState>('app_state');
 
-  // 🔹 INIT NOTIFICATION INFRA ONLY (NO PERMISSIONS HERE)
+  // 🔹 INIT NOTIFICATIONS (NO PERMISSION PROMPT)
   await NotificationService.init();
+
+  // 🔹 AUTO-SCHEDULE REMINDERS (SMART + SAFE)
+  await ReminderTrigger.syncIfNeeded();
 
   // 🔹 CHECK ONBOARDING STATUS
   final appState = appStateBox.get(

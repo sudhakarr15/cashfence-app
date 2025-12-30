@@ -8,6 +8,7 @@ import '../features/insights/insights_screen.dart';
 
 import '../features/permissions/permission_store.dart';
 import '../features/notifications/notification_permission_helper.dart';
+import '../features/notifications/reminder_trigger.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -31,14 +32,15 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
 
-    /// 🔔 Ask notification permission safely on first app open
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      // 🔔 Ask notification permission once (Android 13+)
       final permission = PermissionStore.getState();
-
-      // Ask only once (Android 13+)
       if (!permission.notificationPermissionGranted) {
         await NotificationPermissionHelper.ensurePermission();
       }
+
+      // 🔁 Resync reminders safely
+      await ReminderTrigger.syncIfNeeded();
     });
   }
 

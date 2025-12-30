@@ -1,61 +1,194 @@
 import 'package:flutter/material.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 import 'add_subscription_screen.dart';
 import 'subscription_model.dart';
 import 'subscription_store.dart';
 
-import '../transactions/mock_transactions.dart';
-import '../transactions/transaction_processor.dart';
-
-import '../detection/recurring_detector.dart';
-import '../detection/billing_cycle_classifier.dart';
-import '../detection/ghost_detector.dart';
-import '../detection/price_change_detector.dart';
-
-import '../recurring_ui/recurring_item_mapper.dart';
-import '../recurring_ui/recurring_item_type.dart';
-import '../recurring_ui/recurring_item_view_model.dart';
+import '../recurring_detection/recurring_item.dart';
 
 class SubscriptionsScreen extends StatefulWidget {
   const SubscriptionsScreen({super.key});
 
   @override
-  State<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
+  State<SubscriptionsScreen> createState() =>
+      _SubscriptionsScreenState();
 }
 
-class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
+class _SubscriptionsScreenState
+    extends State<SubscriptionsScreen> {
   final SubscriptionStore _store = SubscriptionStore();
+
+  static const _ignoredBox = 'ignored_detected';
+  static const _snoozedBox = 'snoozed_detected';
+  static const _defaultSnoozeDays = 30;
 
   Future<void> _refresh() async {
     setState(() {});
   }
 
-  Future<void> _confirmDelete(Subscription sub) async {
-    final confirm = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Delete subscription?'),
-        content: Text('Are you sure you want to delete "${sub.name}"?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Delete',
-              style: TextStyle(color: Colors.red),
-            ),
-          ),
-        ],
-      ),
+  // ─────────────────────────────
+  // 🔹 IGNORE / SNOOZE HELPERS
+  // ─────────────────────────────
+
+  Future<void> _ignoreDetected(RecurringItem item) async {
+    final ignored = await Hive.openBox<String>(_ignoredBox);
+    await ignored.put(item.name, item.name);
+    await _removeFromDetected(item);
+  }
+
+  Future<void> _snoozeDetected(RecurringItem item) async {
+    final snoozed = await Hive.openBox<int>(_snoozedBox);
+    final until = DateTime.now()
+        .add(const Duration(days: _defaultSnoozeDays))
+        .millisecondsSinceEpoch;
+
+    await snoozed.put(item.name, until);
+    await _removeFromDetected(item);
+  }
+
+  bool _isSnoozed(String name) {
+    if (!Hive.isBoxOpen(_snoozedBox)) return false;
+    final box = Hive.box<int>(_snoozedBox);
+
+    final until = box.get(name);
+    if (until == null) return false;
+
+    return DateTime.now().millisecondsSinceEpoch < until;
+  }
+
+  Future<void> _removeFromDetected(RecurringItem item) async {
+    final detected =
+        Hive.box<RecurringItem>('detected_recurring');
+
+    final key = detected.keys.firstWhere(
+      (k) => detected.get(k)?.name == item.name,
+      orElse: () => null,
     );
 
-    if (confirm == true) {
-      await _store.deleteSubscription(sub.id);
-      _refresh();
+    if (key != null) {
+      await detected.delete(key);
     }
+
+    _refresh();
+  }
+
+  // ─────────────────────────────
+  // 🔹 ADD DETECTED → MANUAL
+  // ─────────────────────────────
+  Future<void> _addDetectedToManual(
+    RecurringItem item,
+  ) async {
+    final cycle =
+        (item.cycleDays >= 25 && item.cycleDays <= 35)
+            ? BillingCycle.monthly
+            : BillingCycle.yearly;
+
+    final subscription = Subscription(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      name: item.name,
+      amount: item.amount,
+      cycle: cycle,
+      startDate: item.lastDate,
+    );
+
+    await _store.addSubscription(subscription);
+    await _removeFromDetected(item);
+  }
+
+  // ─────────────────────────────
+  // 🔹 REVIEW BOTTOM SHEET
+  // ─────────────────────────────
+  void _showDetectedReviewSheet(
+    BuildContext context,
+    RecurringItem item,
+  ) {
+    showModalBottomSheet(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius:
+            BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (_) {
+        return Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Center(
+                child:
+                    Icon(Icons.drag_handle, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+
+              Text(
+                item.name,
+                style: const TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+
+              const SizedBox(height: 8),
+
+              Text(
+                '₹${item.amount.toStringAsFixed(0)} • '
+                '${item.cycleDays} days cycle',
+                style: const TextStyle(color: Colors.grey),
+              ),
+
+              const SizedBox(height: 6),
+
+              Text(
+                'Confidence ${(item.confidence * 100).round()}%',
+                style: const TextStyle(color: Colors.grey),
+              ),
+
+              const SizedBox(height: 24),
+
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await _addDetectedToManual(item);
+                  },
+                  child: const Text('Add to subscriptions'),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await _snoozeDetected(item);
+                  },
+                  child: const Text('Snooze for 30 days'),
+                ),
+              ),
+
+              const SizedBox(height: 8),
+
+              SizedBox(
+                width: double.infinity,
+                child: TextButton(
+                  onPressed: () async {
+                    Navigator.pop(context);
+                    await _ignoreDetected(item);
+                  },
+                  child: const Text(
+                    'Ignore',
+                    style: TextStyle(color: Colors.red),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   Color _indicatorColor(int daysLeft) {
@@ -64,51 +197,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return Colors.green;
   }
 
-  // 🔹 PHASE 5: Load detected recharges (mock → real later)
-  List<RecurringItemViewModel> _loadDetectedRecharges() {
-    final processed =
-        TransactionProcessor.process(mockTransactions);
-
-    final detected =
-        RecurringDetector.detect(processed);
-
-    return detected
-        .map((expense) {
-          final classified =
-              BillingCycleClassifier.classify(expense);
-
-          final ghost =
-              GhostDetector.detect(classified);
-
-          final priceChange =
-              PriceChangeDetector.detect(expense);
-
-          return RecurringItemMapper.map(
-            expense: classified,
-            ghost: ghost,
-            priceChange: priceChange,
-          );
-        })
-        .where(
-          (item) => item.type == RecurringItemType.mobileRecharge,
-        )
-        .toList();
-  }
-
   @override
   Widget build(BuildContext context) {
-    final detectedRecharges = _loadDetectedRecharges();
+    final detected = Hive.box<RecurringItem>('detected_recurring')
+        .values
+        .where((item) => !_isSnoozed(item.name))
+        .toList();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Subscriptions'),
-      ),
+      appBar: AppBar(title: const Text('Subscriptions')),
       floatingActionButton: FloatingActionButton(
         onPressed: () async {
           await Navigator.push(
             context,
             MaterialPageRoute(
-              builder: (_) => const AddSubscriptionScreen(),
+              builder: (_) =>
+                  const AddSubscriptionScreen(),
             ),
           );
           _refresh();
@@ -118,61 +222,88 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       body: FutureBuilder<List<Subscription>>(
         future: _store.getAllSubscriptions(),
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-
-          if (snapshot.hasError) {
-            return const Center(child: Text('Something went wrong'));
-          }
-
           final subs = snapshot.data ?? [];
 
           return ListView(
             padding: const EdgeInsets.only(bottom: 96),
             children: [
-              /// 🔹 MANUAL SUBSCRIPTIONS
+              if (detected.isNotEmpty) ...[
+                const _SectionHeader(
+                    'Detected subscriptions'),
+                ...detected.map(
+                  (item) => Card(
+                    margin: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 8),
+                    child: ListTile(
+                      leading:
+                          const Icon(Icons.auto_awesome),
+                      title: Text(item.name),
+                      subtitle: Text(
+                        '₹${item.amount.toStringAsFixed(0)} • '
+                        '${item.cycleDays} days • '
+                        'Confidence ${(item.confidence * 100).round()}%',
+                      ),
+                      trailing:
+                          const Chip(label: Text('Detected')),
+                      onTap: () =>
+                          _showDetectedReviewSheet(context, item),
+                    ),
+                  ),
+                ),
+              ],
+
               if (subs.isNotEmpty) ...[
-                const _SectionHeader('Your Subscriptions'),
+                const SizedBox(height: 24),
+                const _SectionHeader(
+                    'Your subscriptions'),
                 ...subs.map(
                   (sub) => _SubscriptionCard(
                     subscription: sub,
-                    indicatorColor: _indicatorColor(sub.daysLeft),
+                    indicatorColor:
+                        _indicatorColor(sub.daysLeft),
                     onTap: () async {
                       await Navigator.push(
                         context,
                         MaterialPageRoute(
                           builder: (_) =>
-                              AddSubscriptionScreen(subscription: sub),
+                              AddSubscriptionScreen(
+                                  subscription: sub),
                         ),
                       );
                       _refresh();
                     },
-                    onLongPress: () => _confirmDelete(sub),
+                    onLongPress: () async {
+                      final confirm = await showDialog<bool>(
+                        context: context,
+                        builder: (_) => AlertDialog(
+                          title: const Text('Delete subscription?'),
+                          content: Text(
+                              'Are you sure you want to delete "${sub.name}"?'),
+                          actions: [
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(context, false),
+                              child: const Text('Cancel'),
+                            ),
+                            TextButton(
+                              onPressed: () =>
+                                  Navigator.pop(context, true),
+                              child: const Text('Delete',
+                                  style:
+                                      TextStyle(color: Colors.red)),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirm == true) {
+                        await _store.deleteSubscription(sub.id);
+                        _refresh();
+                      }
+                    },
                   ),
                 ),
               ],
-
-              /// 🔹 DETECTED RECHARGES
-              if (detectedRecharges.isNotEmpty) ...[
-                const SizedBox(height: 24),
-                const _SectionHeader('Detected Mobile Recharges'),
-                ...detectedRecharges.map(
-                  (item) => _DetectedRechargeCard(item),
-                ),
-              ],
-
-              if (subs.isEmpty && detectedRecharges.isEmpty)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 80),
-                    child: Text(
-                      'No recurring expenses yet.\nTap + to add one.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.grey),
-                    ),
-                  ),
-                ),
             ],
           );
         },
@@ -181,7 +312,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 }
 
+/// ─────────────────────────────
 /// 🔹 SECTION HEADER
+/// ─────────────────────────────
 class _SectionHeader extends StatelessWidget {
   final String title;
 
@@ -190,19 +323,20 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding:
+          const EdgeInsets.fromLTRB(16, 16, 16, 8),
       child: Text(
         title,
         style: const TextStyle(
-          fontSize: 18,
-          fontWeight: FontWeight.bold,
-        ),
+            fontSize: 18, fontWeight: FontWeight.bold),
       ),
     );
   }
 }
 
-/// 🔹 EXISTING PREMIUM CARD (UNCHANGED)
+/// ─────────────────────────────
+/// 🔹 MANUAL SUBSCRIPTION CARD
+/// ─────────────────────────────
 class _SubscriptionCard extends StatelessWidget {
   final Subscription subscription;
   final VoidCallback onTap;
@@ -222,7 +356,8 @@ class _SubscriptionCard extends StatelessWidget {
       onTap: onTap,
       onLongPress: onLongPress,
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        margin: const EdgeInsets.symmetric(
+            horizontal: 16, vertical: 8),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: const Color(0xFFF5F7FF),
@@ -242,74 +377,38 @@ class _SubscriptionCard extends StatelessWidget {
               height: 60,
               decoration: BoxDecoration(
                 color: indicatorColor,
-                borderRadius: BorderRadius.circular(8),
+                borderRadius:
+                    BorderRadius.circular(8),
               ),
             ),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment:
+                    CrossAxisAlignment.start,
                 children: [
                   Text(
                     subscription.name,
                     style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                    ),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     '${subscription.cycle == BillingCycle.monthly ? 'Monthly' : 'Yearly'} • ₹${subscription.amount}',
-                    style: const TextStyle(color: Colors.grey),
+                    style:
+                        const TextStyle(color: Colors.grey),
                   ),
                   const SizedBox(height: 6),
                   Text(
                     'Renews in ${subscription.daysLeft} days',
                     style: TextStyle(
-                      color: indicatorColor,
-                      fontWeight: FontWeight.w500,
-                    ),
+                        color: indicatorColor,
+                        fontWeight: FontWeight.w500),
                   ),
                 ],
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 🔹 DETECTED RECHARGE CARD
-class _DetectedRechargeCard extends StatelessWidget {
-  final RecurringItemViewModel item;
-
-  const _DetectedRechargeCard(this.item);
-
-  @override
-  Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: ListTile(
-        leading: const Icon(Icons.phone_android),
-        title: Text(item.title),
-        subtitle: Text(item.cycleLabel),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              '₹${item.amount.toStringAsFixed(0)}',
-              style: const TextStyle(fontWeight: FontWeight.bold),
-            ),
-            if (item.isGhost)
-              const Text(
-                'Possibly unused',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.red,
-                ),
-              ),
           ],
         ),
       ),

@@ -50,18 +50,12 @@ Future<void> main() async {
   Hive.registerAdapter(RecurringItemAdapter());
   Hive.registerAdapter(ReminderSyncStateAdapter());
 
-  // 🔹 OPEN BOXES
+  // 🔹 OPEN BOXES (SAFE BEFORE UI)
   await Hive.openBox<Subscription>('subscriptions');
   await Hive.openBox<RecurringItem>('detected_recurring');
   await Hive.openBox<PermissionState>('permission_state');
   await Hive.openBox<ReminderSyncState>('reminder_sync');
   final appStateBox = await Hive.openBox<AppState>('app_state');
-
-  // 🔹 INIT NOTIFICATIONS (NO PERMISSION PROMPT)
-  await NotificationService.init();
-
-  // 🔹 AUTO-SCHEDULE REMINDERS (SMART + SAFE)
-  await ReminderTrigger.syncIfNeeded();
 
   // 🔹 CHECK ONBOARDING STATUS
   final appState = appStateBox.get(
@@ -69,6 +63,7 @@ Future<void> main() async {
     defaultValue: AppState(hasCompletedOnboarding: false),
   );
 
+  // 🔹 START APP FIRST (CRITICAL)
   runApp(
     appState!.hasCompletedOnboarding
         ? const CashFenceApp()
@@ -77,4 +72,14 @@ Future<void> main() async {
             home: OnboardingScreen(),
           ),
   );
+
+  // 🔹 POST-FRAME TASKS (SAFE ZONE)
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    try {
+      await NotificationService.init();
+      await ReminderTrigger.syncIfNeeded();
+    } catch (e) {
+      debugPrint('⚠️ Post-startup task failed: $e');
+    }
+  });
 }

@@ -40,10 +40,11 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   // ─────────────────────────────
-  // 🔹 HIVE INIT (SAFE)
+  // 🔹 HIVE INIT
   // ─────────────────────────────
   await Hive.initFlutter();
 
+  // Register Adapters
   Hive.registerAdapter(BillingCycleAdapter());
   Hive.registerAdapter(SubscriptionAdapter());
   Hive.registerAdapter(PermissionStateAdapter());
@@ -51,6 +52,7 @@ Future<void> main() async {
   Hive.registerAdapter(ReminderSyncStateAdapter());
   Hive.registerAdapter(AppStateAdapter());
 
+  // Open Boxes
   await Hive.openBox<Subscription>('subscriptions');
   await Hive.openBox<RecurringItem>('detected_recurring');
   await Hive.openBox<PermissionState>('permission_state');
@@ -63,14 +65,28 @@ Future<void> main() async {
   );
 
   // ─────────────────────────────
-  // 🔹 START APP (NO SIDE EFFECTS)
+  // 🔹 START APP
   // ─────────────────────────────
-  runApp(
-    appState!.hasCompletedOnboarding
-        ? const CashFenceApp()
-        : const MaterialApp(
-            debugShowCheckedModeBanner: false,
-            home: OnboardingScreen(),
-          ),
-  );
+  runApp(CashFenceAppRoot(startingState: appState!));
+}
+
+class CashFenceAppRoot extends StatelessWidget {
+  final AppState startingState;
+  const CashFenceAppRoot({super.key, required this.startingState});
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      title: 'CashFence',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorSchemeSeed: Colors.green, // Financial app theme
+      ),
+      // This solves the black screen by providing a proper Navigator context
+      home: startingState.hasCompletedOnboarding
+          ? const CashFenceApp() 
+          : const OnboardingScreen(),
+    );
+  }
 }

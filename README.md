@@ -4,5 +4,4 @@ Developer - Sudhakar Nath Chowdhury
 Programmer - Ayushmaan Deb
 <br>
 Designer - Ayush Ghosh
-<br>
-AI Ethicist - Pratyush
+
